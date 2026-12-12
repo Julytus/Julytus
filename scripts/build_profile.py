@@ -2,8 +2,10 @@
 unbroken from the header to the footer.
 
 GitHub can't draw borders around README content and always leaves gaps between
-images, so the only way to get a continuous frame is a single image. Each section
-is embedded as its own data-URI image, so their styles and animations stay isolated.
+images, so the only way to get a continuous frame is a single image. Each section's
+markup is inlined (not embedded as an <image>: browsers freeze every animation of an
+SVG shown as an image once it contains SVG images), with its classes, ids, keyframes
+and font names prefixed so the sections can't clash.
 
 usage:
   python scripts/build_profile.py <out.svg> --stats battle-stats.svg --snake snake.svg
@@ -16,7 +18,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from build_cards import ASSETS, DEEP_PINK, LAVENDER, PINK, WHITE, esc, fonts_css, sparkle  # noqa: E402
+from build_cards import _namespace, ASSETS, DEEP_PINK, LAVENDER, PINK, WHITE, esc, fonts_css, sparkle  # noqa: E402
 
 W = 880
 BG = "#0d1117"
@@ -42,10 +44,44 @@ def img(href: str, x: float, y: float, w: float, h: float) -> str:
     return f'<image href="{href}" x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}"/>'
 
 
+STYLES: list[str] = []  # CSS collected from the inlined sections
+
+
+def scoped(svg: str, ns: str) -> tuple[str, str]:
+    """Prefix a section's classes, ids, keyframes and fonts with `ns`; return (css, inner markup)."""
+    svg = re.sub(r"<\?xml[^>]*>|<!--.*?-->|<desc>.*?</desc>", "", svg, flags=re.S)
+    css = "".join(re.findall(r"<style[^>]*>(.*?)</style>", svg, flags=re.S))
+    body = re.sub(r"<style[^>]*>.*?</style>", "", svg, flags=re.S)
+    body = body[body.index(">", body.index("<svg")) + 1 : body.rindex("</svg>")]
+
+    classes = {c for attr in re.findall(r'class="([^"]+)"', body) for c in attr.split()}
+    frames = set(re.findall(r"@keyframes ([\w-]+)", css))
+
+    css = re.sub(r"\.([A-Za-z_][\w-]*)", lambda m: f".{ns}-{m[1]}" if m[1] in classes else m[0], css)
+    css = re.sub(r"@keyframes ([\w-]+)", lambda m: f"@keyframes {ns}-{m[1]}", css)
+
+    def anim(m):
+        return m[1] + re.sub(r"[\w-]+", lambda t: f"{ns}-{t[0]}" if t[0] in frames else t[0], m[2])
+    css = re.sub(r"(animation(?:-name)?:)([^;}]*)", anim, css)
+    body = re.sub(r"(animation(?:-name)?:)([^;\"]*)", anim, body)
+    css = re.sub(r"'(Pop|Round)'", lambda m: f"'{m[1]}-{ns}'", css)
+
+    body = re.sub(r'class="([^"]+)"', lambda m: 'class="%s"' % " ".join(f"{ns}-{c}" for c in m[1].split()), body)
+    body = _namespace(body, ns)
+    return css, body
+
+
 def svg_section(path: Path, x: float, y: float, width: float) -> tuple[str, float]:
+    text = path.read_text(encoding="utf-8")
+    tag = re.search(r"<svg[^>]*>", text).group(0)
     w, h = size_of(path)
+    m = re.search(r'viewBox="([^"]+)"', tag)
+    vb = m.group(1) if m else f"0 0 {w:g} {h:g}"
+    ns = re.sub(r"\W", "", path.stem)
+    css, inner = scoped(text, ns)
+    STYLES.append(css)
     hh = h * width / w
-    return img(data_uri(path, "image/svg+xml"), x, y, width, hh), hh
+    return f'<svg x="{x:.1f}" y="{y:.1f}" width="{width:.1f}" height="{hh:.1f}" viewBox="{vb}">{inner}</svg>', hh
 
 
 def rotating_lines(lines: list[str], cls: str, y: float, period: float) -> tuple[str, str]:
@@ -81,7 +117,7 @@ def build(stats: Path, snake: Path) -> str:
     cw = card_w * H / card_h
     x0 = (W - gif_w - 20 - cw) / 2
     parts.append(img(data_uri(ASSETS / "idol.gif", "image/gif"), x0, y, gif_w, H))
-    parts.append(img(data_uri(ASSETS / "profile-card.svg", "image/svg+xml"), x0 + gif_w + 20, y, cw, H))
+    parts.append(svg_section(ASSETS / "profile-card.svg", x0 + gif_w + 20, y, cw)[0])
     y += H + 30
 
     # skill tree, stats, snake
@@ -100,7 +136,7 @@ def build(stats: Path, snake: Path) -> str:
     y += 40
 
     fw, fh = size_of(ASSETS / "footer.svg")
-    footer = img(data_uri(ASSETS / "footer.svg", "image/svg+xml"), 0, y, W, fh)
+    footer, _ = svg_section(ASSETS / "footer.svg", 0, y, W)
     total = y + fh
 
     # the frame: two soft gradient rails, banner and footer drawn on top so the rails grow out of them
@@ -125,6 +161,7 @@ def build(stats: Path, snake: Path) -> str:
   <filter id="glow" x="-5" y="-.1" width="11" height="1.2"><feGaussianBlur stdDeviation="2.5"/></filter>
 </defs>
 <style>
+{''.join(STYLES)}
 {fonts_css("".join(INTRO + OUTRO), "")}
 .intro{{font:22px 'Pop';fill:#d97aa6}}
 .outro{{font:18px 'Pop';fill:{DEEP_PINK}}}
