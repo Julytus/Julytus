@@ -15,8 +15,9 @@ from pathlib import Path
 STEP = 30
 EMPTY = "#1d1927"
 SNAKE = "#e58fbb"
-# 1-29, 30-59, 60-89, 90-119, 120-149, 150+
-RAMP = ["#4b3f6b", "#7e63b8", "#b07fd0", "#d97aa6", "#ee9fc4", "#ffe3f0"]
+# 10 shades: 1-29, 30-59, ..., 240-269, 270+  (dark violet -> orchid -> pink -> near white)
+RAMP = ["#3f3560", "#54447e", "#6a539c", "#8162b5", "#9c6fc6", "#b77ccc",
+        "#d083c0", "#e394bd", "#f0b6d2", "#ffe6f1"]
 
 
 def shade(count: int) -> str:
