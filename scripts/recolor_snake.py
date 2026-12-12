@@ -63,7 +63,7 @@ def recolor(svg: str, payload: dict) -> str:
 
 def rebuild_bar(svg: str, eaten: list[tuple[int, float]]) -> str:
     """snk's progress bar under the grid has one segment per GitHub level (4 colours).
-    Redraw it with one segment per shade, each growing as the snake eats cells of that shade."""
+    Redraw it as one slice per eaten cell, in eating order, coloured by that cell's shade."""
     bars = re.findall(r'<rect class="u u\w+" height="([\d.]+)" width="([\d.]+)" x="([\d.]+)" y="([\d.]+)"/>', svg)
     if not bars or not eaten:
         return svg
@@ -73,20 +73,15 @@ def rebuild_bar(svg: str, eaten: list[tuple[int, float]]) -> str:
     svg = re.sub(r"@keyframes u\w+\{(?:[^{}]*\{[^}]*\})*\}", "", svg)
     svg = re.sub(r"\.u\.u\w+\{[^}]*\}", "", svg)
 
-    rects, css, x = [], [], 0.0
-    for b in sorted({b for b, _ in eaten}):
-        times = sorted(t for bb, t in eaten if bb == b)
-        n = len(times)
-        w = total_w * n / len(eaten)
-        frames = [f"0%,{max(times[0] - .02, 0):.2f}%{{transform:scale(0,1)}}"]
-        for k, t in enumerate(times, 1):
-            end = f"{times[k] - .02:.2f}%" if k < n else "100%"
-            frames.append(f"{t:.2f}%,{end}{{transform:scale({k / n:.3f},1)}}")
-        name = f"u{b}"
-        css.append(f"@keyframes {name}{{{''.join(frames)}}}"
+    # one slice per eaten cell, in the order the snake eats them (not grouped by colour)
+    rects, css = [], []
+    eaten = sorted(eaten, key=lambda e: e[1])
+    w = total_w / len(eaten)
+    for i, (b, t) in enumerate(eaten):
+        name, x = f"u{i}", w * i
+        css.append(f"@keyframes {name}{{0%,{max(t - .02, 0):.2f}%{{transform:scale(0,1)}}{t:.2f}%,100%{{transform:scale(1,1)}}}}"
                    f".u.{name}{{fill:{RAMP[b]};animation-name:{name};transform-origin:{x:.1f}px 0}}")
-        rects.append(f'<rect class="u {name}" height="{h}" width="{w + .6:.1f}" x="{x:.1f}" y="{y}"/>')
-        x += w
+        rects.append(f'<rect class="u {name}" height="{h}" width="{w + .5:.2f}" x="{x:.2f}" y="{y}"/>')
     svg = svg.replace("</style>", "".join(css) + "</style>", 1)
     return svg.replace("</svg>", "".join(rects) + "</svg>")
 
