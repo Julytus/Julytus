@@ -40,7 +40,7 @@ jobs:
           outputs: |
             dist/pink-snake-dark.svg?color_snake=#e58fbb&color_dots=#1d1927,#4a3d66,#6e5a98,#9278c4,#d98ab6&color_background=#0d1117
 
-      # Shade each day by commit count: one step brighter every 30 contributions
+      # Shade each day by commit count: one step brighter every 10 contributions (100+ = brightest)
       - name: Recolor snake by commit count
         run: python3 scripts/recolor_snake.py dist/pink-snake-dark.svg build/contributions.json dist/snake.svg
 

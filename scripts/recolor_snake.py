@@ -1,6 +1,6 @@
 """Recolor the snk contribution grid by commit count instead of GitHub's 4 quartile levels.
 
-GitHub (and snk) only know 5 levels (0 + 4 quartiles). Here every STEP contributions
+GitHub (and snk) only know 5 levels (0 + 4 quartiles). Here every STEP (10) contributions
 in a day climbs one shade, so busier days visibly glow brighter.
 
 usage: python scripts/recolor_snake.py <snake.svg> <contributions.json> [out.svg]
@@ -12,10 +12,10 @@ import re
 import sys
 from pathlib import Path
 
-STEP = 30
+STEP = 10
 EMPTY = "#1d1927"
 SNAKE = "#e58fbb"
-# 10 shades: 1-29, 30-59, ..., 240-269, 270+  (dark violet -> orchid -> pink -> near white)
+# 10 shades: 1-9, 10-19, ..., 90-99, 100+  (dark violet -> orchid -> pink -> near white)
 RAMP = ["#3f3560", "#54447e", "#6a539c", "#8162b5", "#9c6fc6", "#b77ccc",
         "#d083c0", "#e394bd", "#f0b6d2", "#ffe6f1"]
 
