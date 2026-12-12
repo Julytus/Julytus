@@ -331,8 +331,9 @@ def build_banner() -> str:
 {fonts_css(display, body)}
 {WAVE_CSS}
 .k{{font:15px 'Pop';fill:#fff;opacity:.95;letter-spacing:2px}}
-.t{{font:78px 'Pop';fill:#fff}}
-.ts{{font:78px 'Pop';fill:#b45d8c;opacity:.45}}
+.t{{font:78px 'Pop';fill:#fff;animation:bob 3.2s ease-in-out infinite}}
+.ts{{font:78px 'Pop';fill:#b45d8c;opacity:.45;animation:bob 3.2s ease-in-out infinite;animation-delay:-.25s}}
+@keyframes bob{{0%,100%{{transform:translateY(0)}}50%{{transform:translateY(-6px)}}}}
 .s{{font:800 15px 'Round';fill:{INK};opacity:.7;letter-spacing:4px}}
 .note{{font:22px 'Pop';fill:#fff}}
 </style>

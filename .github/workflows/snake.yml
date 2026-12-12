@@ -19,6 +19,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # Pillow measures text so the typing effect can be laid out exactly
+      - run: pip install pillow
+
       # Battle Stats card (pastel RPG style) from live GitHub data
       - name: Build battle stats card
         run: python3 scripts/build_stats.py dist/battle-stats.svg --dump build/contributions.json

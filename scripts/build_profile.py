@@ -13,12 +13,14 @@ Run by .github/workflows/snake.yml after the stats card and the snake are built.
 """
 import argparse
 import base64
+import io
+import urllib.parse
 import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from build_cards import _namespace, ASSETS, DEEP_PINK, LAVENDER, PINK, WHITE, esc, fonts_css, sparkle  # noqa: E402
+from build_cards import _namespace, get, ASSETS, DEEP_PINK, LAVENDER, PINK, WHITE, esc, fonts_css, sparkle  # noqa: E402
 
 W = 880
 BG = "#0d1117"
@@ -84,18 +86,62 @@ def svg_section(path: Path, x: float, y: float, width: float) -> tuple[str, floa
     return f'<svg x="{x:.1f}" y="{y:.1f}" width="{width:.1f}" height="{hh:.1f}" viewBox="{vb}">{inner}</svg>', hh
 
 
-def rotating_lines(lines: list[str], cls: str, y: float, period: float) -> tuple[str, str]:
-    """Lines take turns: fade + rise in, hold, fade out. The first one is visible at t=0."""
+def measure(text: str, size: float):
+    """Return a function giving the rendered width of a prefix of `text` in Mochiy Pop One."""
+    from PIL import ImageFont  # pip install pillow
+    css = get("https://fonts.googleapis.com/css2?family=Mochiy+Pop+One&text="
+              + urllib.parse.quote("".join(sorted(set(text))))).decode()  # plain UA -> truetype
+    font = ImageFont.truetype(io.BytesIO(get(re.search(r"url\(([^)]+)\)", css).group(1))), size)
+    return font.getlength
+
+
+def typing_lines(lines: list[str], cls: str, y: float, size: float, color: str, period_per_line: float = 5):
+    """Type each line char by char with a blinking cursor, hold it, erase it, then the next line.
+    Line 0 starts fully typed, so a still frame is never empty. Returns (markup, css)."""
     n = len(lines)
-    out = []
+    P = period_per_line * n
+    S = 100 / n  # each line owns S% of the cycle
+    width = measure("".join(lines), size)
+    out, css = [], []
     for i, line in enumerate(lines):
-        delay = -0.15 * period / n + i * period / n  # negative start → line 0 already shown
-        out.append(f'<text class="{cls} rot" style="animation-name:rot{cls};animation-duration:{period}s;animation-delay:{delay:.2f}s" '
-                   f'x="{W / 2}" y="{y}" text-anchor="middle">{esc(line)}</text>')
-    share = 100 / n
-    keyframes = (f"@keyframes rot{cls}{{0%{{opacity:0;transform:translateY(8px)}}{share * .15:.1f}%{{opacity:1;transform:none}}"
-                 f"{share * .85:.1f}%{{opacity:1;transform:none}}{share:.1f}%,100%{{opacity:0;transform:translateY(-6px)}}}}")
-    return "".join(out), keyframes
+        chars = list(line)
+        full = width(line)
+        x0 = W / 2 - full / 2
+        pre = [width(line[:k]) for k in range(len(chars) + 1)]
+        # keyframes: type 0..45%S, hold to 85%S, erase to 95%S, hidden after
+        kc, cur = [], []  # clip scale keyframes; cursor (time %, x offset)
+        type_end, hold_end, erase_end = .45 * S, .85 * S, .95 * S
+        m = len(chars)
+        for k in range(m + 1):
+            t = type_end * k / m
+            kc.append(f"{t:.2f}%{{transform:scaleX({pre[k] / full + .002:.4f})}}")
+            cur.append((t, pre[k]))
+        steps = max(1, m // 3)  # erase three characters at a time
+        for j in range(1, steps + 1):
+            k = m - round(m * j / steps)
+            t = hold_end + (erase_end - hold_end) * j / steps
+            kc.append(f"{t:.2f}%{{transform:scaleX({pre[k] / full + .002:.4f})}}")
+            cur.append((t, pre[k]))
+        kc.append("100%{transform:scaleX(0)}")
+        name = f"{cls}{i}"
+        css.append(f"@keyframes {name}{{{''.join(kc)}}}")
+        delay = -(type_end + 1) / 100 * P + i * P / n  # line 0 is already typed at t=0
+        if delay > 0:  # keep every delay negative so no line sits un-animated (fully visible) at the start
+            delay -= P
+        # the cursor uses discrete SMIL (x + visibility): reliable everywhere, no compositor tricks
+        times = ";".join(f"{t / 100:.4f}" for t, _ in cur)
+        xs = ";".join(f"{x0 + 1 + dx:.1f}" for _, dx in cur)
+        smil = f'dur="{P}s" begin="{delay:.2f}s" repeatCount="indefinite" calcMode="discrete"'
+        out.append(
+            f'<clipPath id="{name}"><rect class="tclip" style="animation:{name} {P}s step-end infinite;animation-delay:{delay:.2f}s" '
+            f'x="{x0 - 2:.1f}" y="{y - size}" width="{full + 4:.1f}" height="{size * 1.5}"/></clipPath>'
+            f'<text class="{cls}" clip-path="url(#{name})" x="{x0:.1f}" y="{y}">{esc(line)}</text>'
+            f'<g class="blink"><rect x="{x0 + 1:.1f}" y="{y - size * .8:.1f}" width="2.5" height="{size * .95:.1f}" rx="1" fill="{color}" visibility="hidden">'
+            f'<animate attributeName="x" values="{xs}" keyTimes="{times}" {smil}/>'
+            f'<animate attributeName="visibility" values="visible;hidden" keyTimes="0;{erase_end / 100 + .0001:.4f}" {smil}/>'
+            f'</rect></g>'
+        )
+    return "".join(out), "".join(css)
 
 
 def build(stats: Path, snake: Path) -> str:
@@ -106,7 +152,7 @@ def build(stats: Path, snake: Path) -> str:
     y = bh + 6
 
     # intro lines
-    intro, kf = rotating_lines(INTRO, "intro", y + 26, 12)
+    intro, kf = typing_lines(INTRO, "intro", y + 26, 22, "#d97aa6", 6)
     parts.append(intro)
     y += 58
 
@@ -131,7 +177,7 @@ def build(stats: Path, snake: Path) -> str:
     rh = 160 * rw / 300
     parts.append(img(data_uri(ASSETS / "rock.gif", "image/gif"), (W - rw) / 2, y, rw, rh))
     y += rh + 8
-    outro, kf2 = rotating_lines(OUTRO, "outro", y + 20, 8)
+    outro, kf2 = typing_lines(OUTRO, "outro", y + 20, 18, DEEP_PINK, 5)
     parts.append(outro)
     y += 40
 
@@ -165,7 +211,9 @@ def build(stats: Path, snake: Path) -> str:
 {fonts_css("".join(INTRO + OUTRO), "")}
 .intro{{font:22px 'Pop';fill:#d97aa6}}
 .outro{{font:18px 'Pop';fill:{DEEP_PINK}}}
-.rot{{opacity:0;animation-timing-function:linear;animation-iteration-count:infinite;transform-box:fill-box}}
+.tclip{{transform-box:fill-box;transform-origin:left center}}
+.blink{{animation:blink 1s step-end infinite}}
+@keyframes blink{{50%{{opacity:0}}}}
 {kf}
 {kf2}
 .tw{{transform-box:fill-box;transform-origin:center;animation:tw 2.4s ease-in-out infinite}}
