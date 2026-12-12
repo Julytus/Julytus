@@ -16,7 +16,7 @@ STEP = 30
 EMPTY = "#1d1927"
 SNAKE = "#e58fbb"
 # 1-29, 30-59, 60-89, 90-119, 120-149, 150+
-RAMP = ["#4a3d66", "#6e5a98", "#9278c4", "#b98ccf", "#d98ab6", "#f2b6d3"]
+RAMP = ["#4b3f6b", "#7e63b8", "#b07fd0", "#d97aa6", "#ee9fc4", "#ffe3f0"]
 
 
 def shade(count: int) -> str:
